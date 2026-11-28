@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Нафас — карта воздуха Ташкента</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+html,body{margin:0;height:100%;font-family:system-ui,sans-serif}
+#map{height:100%}
+.panel{position:absolute;z-index:1000;top:10px;right:10px;background:#fff;padding:10px 12px;border-radius:8px;box-shadow:0 1px 6px #0004;font-size:13px;max-width:240px}
+.panel label{display:block;margin:3px 0}
+.note{position:absolute;z-index:1000;bottom:22px;left:10px;right:10px;background:#fffd;padding:6px 10px;border-radius:8px;font-size:12px}
+</style></head><body>
+<div id="map"></div>
+<div class="panel"><b>Слои</b>
+<label><input type="checkbox" id="st" checked> Станции WAQI (индекс AQI)</label>
+<label><input type="checkbox" id="own"> Измерения Нафас</label>
+<select id="gas"><option value="co">CO</option><option value="h2">H₂</option><option value="ch4">CH₄</option><option value="co2">CO₂</option></select>
+<div id="upd" style="margin-top:6px;color:#555"></div></div>
+<div class="note">Станции: World Air Quality Index Project (aqicn.org), данные не проверены. Слой «Нафас» — ориентировочные показания неоткалиброванных датчиков MQ рядом с устройством, а не оценка всего города.</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const map=L.map('map').setView([41.2995,69.2401],11);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
+const stLayer=L.layerGroup().addTo(map), ownLayer=L.layerGroup();
+function aqiColor(a){return a<=50?'#2e9d6a':a<=100?'#e0b000':a<=150?'#e07b00':a<=200?'#d03030':'#7a2a7a'}
+fetch('data/stations.json').then(r=>r.json()).then(d=>{
+ document.getElementById('upd').textContent='Обновлено: '+(d.updated||'—');
+ d.stations.forEach(s=>{const a=parseInt(s.aqi);if(isNaN(a))return;
+  L.circleMarker([s.lat,s.lon],{radius:10,color:'#fff',weight:1,fillColor:aqiColor(a),fillOpacity:.9})
+   .bindPopup('<b>'+s.name+'</b><br>AQI: '+a+'<br>Время: '+(s.time||'—')).addTo(stLayer)})});
+// Пороги из кода устройства (сырые значения АЦП 0–1023, ориентировочные): [хорошо ≤, плохо ≥]
+const TH={co:[70,120],h2:[250,400],ch4:[300,500],co2:[450,2000]};
+let rows=[];
+function drawOwn(){ownLayer.clearLayers();const g=document.getElementById('gas').value,[ok,bad]=TH[g];
+ rows.forEach(r=>{const v=parseFloat(r[g]);if(isNaN(v))return;
+  const c=v<=ok?'#2e9d6a':v>=bad?'#d03030':'#e0b000';
+  L.circleMarker([+r.lat,+r.lon],{radius:7,color:'#333',weight:1,fillColor:c,fillOpacity:.9})
+   .bindPopup(g.toUpperCase()+': '+v+'<br>'+(r.time||'')).addTo(ownLayer)})}
+fetch('data/own.csv').then(r=>r.ok?r.text():'').then(t=>{
+ const L0=t.trim().split('\n');if(L0.length<2)return;const h=L0[0].split(',');
+ rows=L0.slice(1).map(l=>{const c=l.split(',');const o={};h.forEach((k,i)=>o[k.trim()]=c[i]);return o});drawOwn()}).catch(()=>{});
+document.getElementById('st').onchange=e=>e.target.checked?stLayer.addTo(map):map.removeLayer(stLayer);
+document.getElementById('own').onchange=e=>e.target.checked?ownLayer.addTo(map):map.removeLayer(ownLayer);
+document.getElementById('gas').onchange=drawOwn;
+</script></body></html>
